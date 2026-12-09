@@ -1,6 +1,6 @@
 # Notedux MCP
 
-MCP server for [Notedux](https://notedux.com), none login note-taking app. It exposes the same operations as the [Notedux CLI](https://github.com/dejansabados/notedux) so an MCP client can create a note, read it, append or replace text, and delete lines.
+MCP server for [Notedux](https://notedux.com), a no-login note-taking app. It exposes the same operations as the [Notedux CLI](https://github.com/dejansabados/notedux) so an MCP client can create a note, read it, append or replace text, and delete lines.
 
 The server talks to the Notedux HTTPS API over stdio.
 
