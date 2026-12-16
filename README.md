@@ -21,12 +21,56 @@ No local installation required.
 ## Setup
 
 ```bash
+git clone https://github.com/dejansabados/notedux-mcp.git
+cd notedux-mcp
 npm install
 npm run build
 npm start
 ```
 
 `npm run dev` runs the TypeScript source directly with `tsx`.
+
+## Cursor
+
+Add the built server to your MCP config. Use the absolute path to `dist/index.js`:
+
+```json
+{
+  "mcpServers": {
+    "notedux": {
+      "command": "node",
+      "args": ["/absolute/path/to/notedux-mcp/dist/index.js"],
+      "env": {
+        "NOTEDUX_BASE_URL": "https://notedux.com"
+      }
+    }
+  }
+}
+```
+
+## Claude Code
+
+Add Notedux using the CLI:
+
+```bash
+claude mcp add notedux \
+  --env NOTEDUX_BASE_URL=https://notedux.com \
+  -- node /absolute/path/to/notedux-mcp/dist/index.js
+```
+
+## OpenAI Codex CLI
+
+```bash
+codex mcp add notedux \
+  --env NOTEDUX_BASE_URL=https://notedux.com \
+  -- node /absolute/path/to/notedux-mcp/dist/index.js
+```
+
+## OpenCode
+
+```bash
+opencode mcp add notedux -- node /absolute/path/to/notedux-mcp/dist/index.js
+```
 
 ## Configuration
 
@@ -62,23 +106,7 @@ Token lookup order for every note tool:
 
 Replace, delete, and token-save tools are marked destructive. The CLI asks for confirmation in a terminal. This server does not, because the client already chose the tool.
 
-## Cursor
 
-Add the built server to your MCP config. Use the absolute path to `dist/index.js`:
-
-```json
-{
-  "mcpServers": {
-    "notedux": {
-      "command": "node",
-      "args": ["/absolute/path/to/notedux-mcp/dist/index.js"],
-      "env": {
-        "NOTEDUX_BASE_URL": "https://notedux.com"
-      }
-    }
-  }
-}
-```
 
 ## API contract
 
