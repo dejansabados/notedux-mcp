@@ -16,9 +16,8 @@ No local installation required.
 ## Requirements
 
 - Node.js 20 or newer
-- A running Notedux instance
 
-## Setup
+## Setup local installation
 
 ```bash
 git clone https://github.com/dejansabados/notedux-mcp.git
