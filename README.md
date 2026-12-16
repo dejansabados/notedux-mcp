@@ -1,4 +1,4 @@
-# Notedux MCP
+# About
 
 MCP server for [Notedux](https://notedux.com), a no-login note-taking app. It exposes the same operations as the [Notedux CLI](https://github.com/dejansabados/notedux) so an MCP client can create a note, read it, append or replace text, and delete lines.
 
@@ -17,7 +17,7 @@ No local installation required.
 
 - Node.js 20 or newer
 
-## Setup local installation
+# Setup local installation
 
 ```bash
 git clone https://github.com/dejansabados/notedux-mcp.git
