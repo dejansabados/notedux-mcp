@@ -12,12 +12,21 @@ Prefer a hosted MCP server? You can easily connect Notedux to your AI agent usin
 
 No local installation required.
 
+# Local installation
 
 ## Requirements
 
 - Node.js 20 or newer
+- npm
 
-# Setup local installation
+## Dependencies
+
+The project uses the following npm packages:
+
+- `@modelcontextprotocol/server` – MCP server implementation
+- `zod` – Input schema validation
+
+## Setup
 
 ```bash
 git clone https://github.com/dejansabados/notedux-mcp.git
