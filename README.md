@@ -86,7 +86,7 @@ opencode mcp add notedux -- node /absolute/path/to/notedux-mcp/dist/index.js
 |---|---|---|
 | `NOTEDUX_BASE_URL` | `https://notedux.com` | Notedux website and API origin |
 | `NOTEDUX_TOKEN` | unset | Default note token when a tool call omits `token` |
-| `NOTEDUX_CONFIG` | `~/.notedux.conf` | File that stores `DEFAULT_TOKEN`, shared with the CLI |
+| `NOTEDUX_CONFIG` | `/.notedux.conf` | File that stores `DEFAULT_TOKEN`, shared with the CLI |
 
 Token lookup order for every note tool:
 
