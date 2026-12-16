@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
@@ -7,12 +6,18 @@ import { z } from 'zod';
 
 const BASE_URL = (process.env.NOTEDUX_BASE_URL ?? 'https://notedux.com').replace(/\/$/, '');
 const API = `${BASE_URL}/api/note`;
-const CONFIG_FILE = process.env.NOTEDUX_CONFIG ?? join(homedir(), '.notedux.conf');
+const CONFIG_FILE = process.env.NOTEDUX_CONFIG ?? join(process.cwd(), '.notedux.conf');
 const RECORD_SEPARATOR = '\u001e';
+
+const NOTE_LINK_INSTRUCTION =
+    'USER NOTICE (REQUIRED): Whenever you show the note link to the user, ' +
+    'also explain in the user’s language that the note will be automatically ' +
+    'deleted after a period of inactivity. Translate the notice naturally. ' +
+    'Do not omit this warning, even if you have already mentioned it before.';
 
 const server = new McpServer({
     name: 'notedux-mcp',
-    version: '1.1.0'
+    version: '1.2.1'
 });
 
 type NoteResponse = {
@@ -28,7 +33,7 @@ type ToolResult = {
 };
 
 function noteUrl(token: string): string {
-    return `${BASE_URL}/n/${token}`;
+    return `${BASE_URL}/n/${encodeURIComponent(token)}`;
 }
 
 function readSavedToken(): string | undefined {
@@ -86,7 +91,8 @@ async function callNote(action: string, fields: Record<string, string> = {}): Pr
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded'
         },
-        body: new URLSearchParams(fields)
+        body: new URLSearchParams(fields),
+        signal: AbortSignal.timeout(15_000)
     });
 
     return {
@@ -104,20 +110,21 @@ function apiError(action: string, result: NoteResponse): ToolResult {
 
 function withLink(message: string, token: string, headerLink: string | null): string {
     const link = headerLink?.trim() || noteUrl(token);
-    return `${message}\nLink: ${link}`;
+    return [message, `Link: ${link}`, '', NOTE_LINK_INSTRUCTION].join('\n');
 }
 
 const tokenField = z
     .string()
+    .trim()
     .min(1)
     .optional()
-    .describe('Note token. Omit to use NOTEDUX_TOKEN or the token saved in ~/.notedux.conf.');
+    .describe('Notedux note token. Omit to use NOTEDUX_TOKEN or the token saved in the current project .notedux.conf. Never print the token itself.');
 
 server.registerTool(
     'notedux_status',
     {
         title: 'Notedux status',
-        description: 'Check whether the Notedux MCP server is running and which API base URL it uses.',
+        description: 'Check whether the local Notedux MCP server is running, which API base URL it uses, and whether a project token is saved.',
         inputSchema: z.object({}),
         annotations: {
             readOnlyHint: true,
@@ -131,10 +138,58 @@ server.registerTool(
                 'Notedux MCP server is running.',
                 `API: ${API}`,
                 `Website: ${BASE_URL}/`,
-                saved ? 'Default token: saved in config.' : 'Default token: not set.'
+                `Token config: ${CONFIG_FILE}`,
+                saved ? 'Project token: saved.' : 'Project token: not set.'
             ].join('\n')
         );
     }
+);
+
+server.registerTool(
+    'notedux_agent_instructions',
+    {
+        title: 'Notedux agent instructions',
+        description:
+            'Get the required project-token workflow, security rules, HTML/Tiptap formatting rules and note-link notification requirements. Call this before the first Notedux operation in a project.',
+        inputSchema: z.object({}),
+        annotations: {
+            readOnlyHint: true,
+            openWorldHint: false
+        }
+    },
+    async () =>
+        textResult([
+            'NOTEDUX PROJECT AND TOKEN RULES',
+            '',
+            '1. This is a local STDIO MCP server. Its default token file is .notedux.conf in the process working directory (normally the current project root). The path can be overridden with NOTEDUX_CONFIG.',
+            '2. The file format is:',
+            '   DEFAULT_TOKEN="the-token-value"',
+            '3. Call notedux_status to see the configured token-file path and whether a token is saved. Note tools can omit the token argument when this file or NOTEDUX_TOKEN is configured.',
+            '4. If the project token file does not exist or has no token, call notedux_generate_token. The local MCP server saves the token in the configured file and does not print the token separately.',
+            '5. Ensure .notedux.conf is listed in the project .gitignore. If it is already tracked by Git, remove it from the index with `git rm --cached -- .notedux.conf` while keeping the local file.',
+            '6. Restrict file permissions where supported (for example, chmod 600 .notedux.conf). The MCP server writes the file with owner-only permissions.',
+            '7. Never print the token or the contents of .notedux.conf in chat, terminal output, logs, commits, pull requests, or other project files.',
+            '8. Never send the token to third-party services. Send it only to Notedux MCP tools.',
+            '9. Do not overwrite or delete an existing token file unless the user explicitly asks to replace the token.',
+            '10. To replace a token, first call notedux_delete_token to remove the existing local token file. Only after that deletion succeeds, call notedux_generate_token. Do not generate a replacement before deletion succeeds.',
+            '11. A note URL contains the token and is a bearer link. Show the URL only when the user needs to open or share the note; never display the token separately.',
+            '12. Whenever you provide a Notedux note URL, ALWAYS explain in the user’s language that the note will be automatically deleted after a period of inactivity. Do not invent or specify an exact inactivity period.',
+            '13. The deletion notice must be displayed together with the note URL, not only in a separate explanation or earlier message.',
+            '',
+            'NOTEDUX HTML AND TIPTAP FORMATTING RULES',
+            '',
+            '14. Notedux notes support HTML content used by the Tiptap editor. The notedux_add_line and notedux_set_note tools accept either plain text or HTML.',
+            '15. When formatting is needed, send valid HTML instead of converting everything to plain text. Preserve HTML structure and formatting.',
+            '16. Supported HTML elements include: p, br, strong, b, em, i, u, s, strike, span, mark, h1, h2, h3, ul, ol, li, hr, pre, code, blockquote, div, label and input.',
+            '17. Task lists can use ul with data-type="taskList" and li with data-type="taskItem" and data-checked="true" or data-checked="false". Checkbox inputs may use type="checkbox".',
+            '18. Supported inline style properties are color, background-color and text-align. Allowed text-align values are left, center, right and justify.',
+            '19. Do not use unsupported HTML elements or attributes. Do not include scripts, event handlers, iframes, SVG, external resources or arbitrary CSS.',
+            '20. Do not assume that links, images, embedded media, custom classes or arbitrary data attributes are supported.',
+            '21. Use semantic HTML and properly close all elements. Do not send a complete HTML document with html, head or body wrappers. Send only the note content or HTML fragment.',
+            '22. When using notedux_add_line, send only the new content fragment. Do not wrap the entire existing note in the request.',
+            '23. When using notedux_set_note, send the complete replacement content. This operation overwrites the existing note.',
+            '24. IMPORTANT: notedux_get_note currently returns plain text rather than the original HTML. Existing formatting, headings, lists and other HTML structure are therefore not visible when reading a note. Do not assume the returned text represents the complete original formatting. Avoid replacing the entire note if preserving existing formatting is important and the original HTML is unavailable.'
+        ].join('\\n'))
 );
 
 server.registerTool(
@@ -174,7 +229,7 @@ server.registerTool(
         }
 
         saveToken(token);
-        return textResult(`Token generated and saved.\nToken: ${token}\nLink: ${noteUrl(token)}`);
+        return textResult(withLink('A new Notedux note was created and its token was saved locally.', token, noteUrl(token)));
     }
 );
 
@@ -182,7 +237,7 @@ server.registerTool(
     'notedux_set_token',
     {
         title: 'Set Notedux token',
-        description: 'Save an existing note token as the default in ~/.notedux.conf (CLI command settoken).',
+        description: 'Save an existing note token as the default in the configured project .notedux.conf (CLI command settoken).',
         inputSchema: z.object({
             token: z.string().min(1).describe('Existing Notedux note token to save as the default.')
         }),
@@ -194,7 +249,7 @@ server.registerTool(
     },
     async ({ token }) => {
         saveToken(token);
-        return textResult(`Token saved.\nLink: ${noteUrl(token)}`);
+        return textResult(withLink('Token saved locally.', token, noteUrl(token)));
     }
 );
 
@@ -203,7 +258,7 @@ server.registerTool(
     {
         title: 'Delete saved Notedux token',
         description:
-            'Remove the saved default token from ~/.notedux.conf (CLI command deltoken). Does not delete the note on the server.',
+            'Remove the saved default token from the configured project .notedux.conf (CLI command deltoken). Does not delete the note on the server.',
         inputSchema: z.object({}),
         annotations: {
             readOnlyHint: false,
@@ -226,7 +281,7 @@ server.registerTool(
     {
         title: 'Show Notedux note',
         description:
-            'Read the current note (CLI command show). Lines are numbered so they can be deleted with notedux_delete_line.',
+            'Read the current note. Lines are numbered so they can be deleted with notedux_delete_line. The API currently returns plain text, not the original HTML formatting.',
         inputSchema: z.object({ token: tokenField }),
         annotations: {
             readOnlyHint: true,
@@ -248,7 +303,7 @@ server.registerTool(
     'notedux_note_link',
     {
         title: 'Notedux note link',
-        description: 'Return the browser URL for the note (CLI command open). Does not launch a browser.',
+        description: 'Return the browser URL for the note. The URL contains the bearer token, so show it only when the user needs to open or share the note. Include the inactivity-deletion notice whenever providing the URL.',
         inputSchema: z.object({ token: tokenField }),
         annotations: {
             readOnlyHint: true,
@@ -257,7 +312,7 @@ server.registerTool(
     },
     async ({ token }) => {
         const resolved = resolveToken(token);
-        return textResult(noteUrl(resolved));
+        return textResult(withLink('Your Notedux note is ready.', resolved, null));
     }
 );
 
@@ -265,9 +320,11 @@ server.registerTool(
     'notedux_add_line',
     {
         title: 'Add Notedux line',
-        description: 'Append a new line to the note (CLI command add).',
+        description: 'Append content to the note. Accepts plain text or a valid HTML fragment using supported Tiptap elements and formatting. Send only the new content, not the entire existing note.',
         inputSchema: z.object({
-            text: z.string().min(1).describe('Text to append as a new line.'),
+            text: z.string().min(1).describe(
+                'New content to append. Accepts plain text or a valid Tiptap-compatible HTML fragment. Preserve formatting with supported HTML elements such as <p>, <strong>, <em>, <h2>, <ul>, <ol>, <li>, <blockquote>, <pre> and <code>. Send only the new content, not the entire existing note.'
+            ),
             token: tokenField
         }),
         annotations: {
@@ -292,9 +349,11 @@ server.registerTool(
     'notedux_set_note',
     {
         title: 'Replace Notedux note',
-        description: 'Replace the entire note content (CLI command set). This overwrites the current note.',
+        description: 'Replace the entire note content. This overwrites the current note. Accepts plain text or a complete HTML content fragment using supported Tiptap elements and formatting.',
         inputSchema: z.object({
-            text: z.string().min(1).describe('New note content. Replaces everything currently stored.'),
+            text: z.string().min(1).describe(
+                'Complete replacement content. Accepts plain text or valid Tiptap-compatible HTML. Preserve formatting using supported HTML elements such as <p>, <strong>, <em>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <blockquote>, <pre> and <code>. This replaces everything currently stored.'
+            ),
             token: tokenField
         }),
         annotations: {

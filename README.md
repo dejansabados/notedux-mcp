@@ -4,6 +4,15 @@ MCP server for [Notedux](https://notedux.com), a no-login note-taking app. It ex
 
 The server talks to the Notedux HTTPS API over stdio.
 
+# Hosted MCP
+
+Prefer a hosted MCP server? You can easily connect Notedux to your AI agent using the following **Streamable HTTP MCP endpoint**:
+
+**https://mcp.notedux.com/**
+
+No local installation required.
+
+
 ## Requirements
 
 - Node.js 20 or newer
